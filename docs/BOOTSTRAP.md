@@ -72,6 +72,7 @@ Two repos. The ownership rule: **if stow links it, it lives in
     templates/gnupg/gpg-agent.conf   # copied (not stowed) into ~/.gnupg
     templates/gnupg/gpg.conf         # copied (not stowed)
   tests/
+    check.sh              # make check; section 7
     assert-idempotent.sh  # section 7
     test-vm.sh            # section 7
   docs/BOOTSTRAP.md       # this file
