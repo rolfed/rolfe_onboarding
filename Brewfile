@@ -8,6 +8,8 @@ tap "stripe/stripe-cli", trusted: true
 tap "twilio/brew", trusted: true
 # Clone of cat(1) with syntax highlighting and Git integration
 brew "bat"
+# Get/set bluetooth power and discoverable state
+brew "blueutil"
 # Powerful, enterprise-ready, open source web server with automatic HTTPS
 brew "caddy"
 # Cloudflare Tunnel client (formerly Argo Tunnel)
@@ -36,6 +38,10 @@ brew "gh"
 brew "grafana"
 # Postgres C API library
 brew "libpq", link: true
+# Powerful, lightweight programming language
+brew "lua"
+# Mac App Store command-line interface
+brew "mas"
 # Node version management
 brew "n"
 # Neon CLI tool
@@ -50,6 +56,10 @@ brew "pinentry-mac"
 brew "poppler"
 # Search tool like grep and The Silver Searcher
 brew "ripgrep"
+# Smart session manager for the terminal
+brew "sesh"
+# Static analysis and lint tool, for (ba)sh scripts
+brew "shellcheck"
 # Cross-shell prompt for astronauts
 brew "starship"
 # Organize software neatly under a single directory tree (e.g. /usr/local)
@@ -74,6 +84,10 @@ brew "resend/cli/resend", trusted: true
 brew "stripe/stripe-cli/stripe"
 # unleash the power of Twilio from your command prompt
 brew "twilio/brew/twilio"
+# Password manager that keeps all passwords secure behind one password
+cask "1password"
+# Command-line interface for 1Password
+cask "1password-cli"
 # Terminal-based AI coding assistant
 cask "claude-code"
 # App to build and share containerised applications and microservices
@@ -90,6 +104,8 @@ cask "ghostty"
 cask "google-chrome"
 # Command-line interface for GrowthBook feature flags and experiments
 cask "growthbook/tap/growthbook", trusted: true
+# Desktop automation application
+cask "hammerspoon"
 # HTTP and GraphQL Client
 cask "insomnia"
 # Knowledge base that works on top of a local folder of plain text Markdown files
