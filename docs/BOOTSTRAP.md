@@ -1,6 +1,6 @@
 # Bootstrap Architecture
 
-Status: design only, nothing implemented yet. The commit plan in
+Status: implementation in progress. The commit plan in
 section 10 does the implementation, across two repos: this one
 (`rolfe_onboarding`) and `rolfed_dotfiles`, which the bootstrap
 clones. Once the scripts exist, they are the source of truth: if they
@@ -149,7 +149,7 @@ which goes stale after a manual fix or a half-finished run.
 item it then prints `ok: <what was already true>`,
 `do: <what it is changing>`, or `skip: <what and why>` (skipped by
 flag or by non-interactive mode). It ends with `done` or
-`FAILED: <reason>; rerun: ./bootstrap.sh --from name`. All output is
+`FAILED: <reason>; rerun: <the exact command to rerun from this phase>`. All output is
 also tee'd to `~/Library/Logs/rolfed-bootstrap/<ts>.log`.
 
 | # | Phase | Why it runs here | How it checks before acting |
