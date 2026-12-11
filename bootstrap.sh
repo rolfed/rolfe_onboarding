@@ -14,7 +14,12 @@ DOTFILES_REF=${DOTFILES_REF:-main}
 PACKAGES="nvim wezterm tmux zsh scripts starship hammerspoon obsidian tmuxinator ghostty ssh"
 
 ONBOARDING_RAW=https://raw.githubusercontent.com/rolfed/rolfe_onboarding/main/bootstrap.sh
+# Both URLs are HTTPS so a fresh Mac can clone before any key exists; phase 7
+# switches the remotes to SSH. They are overridable so the phase can be tested
+# against local file:// clones.
+ONBOARDING_URL=${ONBOARDING_URL:-https://github.com/rolfed/rolfe_onboarding.git}
 ONBOARDING_DIR=${ONBOARDING_DIR:-$HOME/repos/rolfe_onboarding}
+DOTFILES_URL=${DOTFILES_URL:-https://github.com/rolfed/rolfed_dotfiles.git}
 LOG_DIR=$HOME/Library/Logs/rolfed-bootstrap
 BREW=/opt/homebrew/bin/brew
 
@@ -25,7 +30,13 @@ ONLY=""
 FROM=""
 SKIP=""
 CURRENT_PHASE=""
-SUDO_KEEPALIVE_PID=""
+# The phase 3 re-exec hands its keepalive PID to the clone so the clone can
+# stop it; any other inherited value is ignored.
+if [[ "${BOOTSTRAP_REEXEC:-0}" == 1 ]]; then
+  SUDO_KEEPALIVE_PID=${SUDO_KEEPALIVE_PID:-}
+else
+  SUDO_KEEPALIVE_PID=""
+fi
 
 ok()    { printf 'ok: %s\n' "$*"; }
 do_()   { printf 'do: %s\n' "$*"; }
@@ -190,7 +201,82 @@ phase_homebrew() {
   fi
 }
 
-phase_repo()    { skip "repo (not implemented yet)"; }
+# Prints "<short hash>" and warns about uncommitted changes. Never fetches.
+describe_clone() {
+  local dir=$1 label=$2 head
+  head=$(git -C "$dir" rev-parse --short HEAD 2>/dev/null) \
+    || fail "$dir has a .git but no readable HEAD (no commits, or a broken repository); move it aside"
+  ok "$label clone at $dir ($head)"
+  if [[ -n "$(git -C "$dir" status --porcelain)" ]]; then
+    warn "$label clone has uncommitted changes; it is used as-is, never pulled or reset"
+  fi
+}
+
+# The directory this script was loaded from, following symlinks, or nothing
+# when it came in through the curl one-liner (then $0 is the literal word
+# "bootstrap"). macOS readlink has no -f on older releases, hence the loop.
+script_clone_dir() {
+  local path=$0 target dir
+  [[ "$path" != bootstrap && -f "$path" ]] || return 1
+  while [[ -L "$path" ]]; do
+    target=$(readlink "$path")
+    if [[ "$target" == /* ]]; then path=$target; else path=$(dirname "$path")/$target; fi
+  done
+  dir=$(cd "$(dirname "$path")" && pwd)
+  [[ -f "$dir/bootstrap.sh" && -e "$dir/.git" ]] || return 1
+  printf '%s' "$dir"
+}
+
+phase_repo() {
+  local dir
+  if dir=$(script_clone_dir); then
+    ONBOARDING_DIR=$dir
+    describe_clone "$ONBOARDING_DIR" "onboarding"
+  else
+    if [[ -e "$ONBOARDING_DIR/.git" ]]; then
+      describe_clone "$ONBOARDING_DIR" "onboarding"
+    elif [[ -e "$ONBOARDING_DIR" ]]; then
+      fail "$ONBOARDING_DIR exists but is not a git clone; move it aside"
+    else
+      do_ "clone $ONBOARDING_URL to $ONBOARDING_DIR"
+      mkdir -p "$(dirname "$ONBOARDING_DIR")"
+      git clone --quiet "$ONBOARDING_URL" "$ONBOARDING_DIR" \
+        || fail "could not clone $ONBOARDING_URL; is the network up?"
+    fi
+    [[ -f "$ONBOARDING_DIR/bootstrap.sh" ]] || fail "$ONBOARDING_DIR has no bootstrap.sh"
+    # Continue from the clone so later phases use its files. Preflight and
+    # homebrew already ran here, and the exported keepalive stays alive, so
+    # the clone resumes at this phase rather than replaying the arguments.
+    local -a args
+    if [[ "$ONLY" == repo ]]; then args=(--only repo); else args=(--from repo); fi
+    [[ -n "$SKIP" ]] && args=("${args[@]}" --skip "$SKIP")
+    ok "continuing from $ONBOARDING_DIR/bootstrap.sh ${args[*]}"
+    BOOTSTRAP_REEXEC=1 exec /bin/bash "$ONBOARDING_DIR/bootstrap.sh" "${args[@]}"
+  fi
+
+  if [[ -e "$DOTFILES_DIR/.git" ]]; then
+    describe_clone "$DOTFILES_DIR" "dotfiles"
+    local want have
+    if want=$(git -C "$DOTFILES_DIR" rev-parse --verify --quiet "$DOTFILES_REF^{commit}"); then
+      have=$(git -C "$DOTFILES_DIR" rev-parse HEAD)
+      if [[ "$have" == "$want" ]]; then
+        ok "dotfiles are at DOTFILES_REF $DOTFILES_REF"
+      else
+        warn "dotfiles HEAD is not DOTFILES_REF $DOTFILES_REF; the clone is used as-is"
+      fi
+    else
+      warn "DOTFILES_REF $DOTFILES_REF is not known in the dotfiles clone; it is used as-is"
+    fi
+  elif [[ -e "$DOTFILES_DIR" ]]; then
+    fail "$DOTFILES_DIR exists but is not a git clone; move it aside"
+  else
+    do_ "clone $DOTFILES_URL ($DOTFILES_REF) to $DOTFILES_DIR"
+    mkdir -p "$(dirname "$DOTFILES_DIR")"
+    git clone --quiet --branch "$DOTFILES_REF" "$DOTFILES_URL" "$DOTFILES_DIR" \
+      || fail "could not clone $DOTFILES_URL at $DOTFILES_REF; check the network and that the ref exists"
+  fi
+}
+
 phase_brew()    { skip "brew (not implemented yet)"; }
 phase_stow()    { skip "stow (not implemented yet)"; }
 phase_shell()   { skip "shell (not implemented yet)"; }
@@ -223,7 +309,11 @@ run_phases() {
 main() {
   trap 'on_err "$BASH_COMMAND"' ERR
   trap on_exit EXIT
-  printf 'bootstrap started %s, log %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$LOG"
+  if [[ "${BOOTSTRAP_REEXEC:-0}" == 1 ]]; then
+    printf 'bootstrap continuing from %s\n' "$0"
+  else
+    printf 'bootstrap started %s, log %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$LOG"
+  fi
   run_phases
   on_exit
   printf 'bootstrap finished, log %s\n' "$LOG"

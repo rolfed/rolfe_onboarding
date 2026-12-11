@@ -109,11 +109,12 @@ README and CLAUDE.md stop listing packages and point to
 **Version skew between the repos.** `bootstrap.sh` assumes things
 about the dotfiles (package names, the `ssh/` package, the Ghostty
 config path), and nothing catches drift at commit time. The mitigation:
-fresh clones check out `DOTFILES_REF` (default `main`; set a tag or
-commit to pin); an existing clone is never moved, and if it isn't on
-`DOTFILES_REF` phase 3 warns; `make doctor` prints both repos' commit
-and branch, so any log says exactly what combination ran; `make check`
-verifies every `PACKAGES` entry exists in the dotfiles checkout; and a
+fresh clones check out `DOTFILES_REF` (default `main`; set a tag to
+pin, since `git clone --branch` takes a branch or tag, not a commit);
+an existing clone is never moved, and if it isn't on `DOTFILES_REF`
+phase 3 warns; `make doctor` prints both repos' commit and branch, so
+any log says exactly what combination ran; `make check` verifies every
+`PACKAGES` entry exists in the dotfiles checkout; and a
 dotfiles change always lands before the onboarding change that needs
 it. This is a mitigation, not a solution: nothing stops onboarding
 `main` from depending on a dotfiles commit that isn't on
@@ -156,7 +157,7 @@ also tee'd to `~/Library/Logs/rolfed-bootstrap/<ts>.log`.
 |---|-------|------------------|-----------------------------|
 | 1 | preflight | Fail before touching anything | Checks: macOS, arm64, not root, user is admin. Asks for sudo once and keeps it alive for the whole run. |
 | 2 | homebrew | Everything else needs brew. Its installer also installs Xcode CLT, which provides git and make | Skips if `/opt/homebrew/bin/brew` exists. Installs with `NONINTERACTIVE=1`, then runs `eval "$(/opt/homebrew/bin/brew shellenv)"` for the rest of the run. |
-| 3 | repo | Needs git (from CLT). The curl'd script has no repo around it, so this phase gives it one, then fetches the dotfiles that phase 5 links | (a) If the script isn't running from a clone of `rolfe_onboarding`, clones it over HTTPS to `~/repos/rolfe_onboarding` (or uses that clone if present) and re-execs itself from there with the same arguments; `BOOTSTRAP_REEXEC=1` prevents a loop. (b) Skips if `$DOTFILES_DIR/.git` exists; otherwise `git clone --branch "$DOTFILES_REF"` over HTTPS. An existing clone of either repo is never pulled, reset or checked out; dirty or off-ref is a warning. |
+| 3 | repo | Needs git (from CLT). The curl'd script has no repo around it, so this phase gives it one, then fetches the dotfiles that phase 5 links | (a) If the script isn't running from a clone of `rolfe_onboarding`, clones it over HTTPS to `~/repos/rolfe_onboarding` (or uses that clone if present) and re-execs itself from there with `--from repo` (or `--only repo`) plus any `--skip` list, since preflight and homebrew already ran; `BOOTSTRAP_REEXEC=1` prevents a loop and makes the clone print `bootstrap continuing` instead of a second `started` line. (b) `ok` if `$DOTFILES_DIR/.git` exists; otherwise `git clone --branch "$DOTFILES_REF"` over HTTPS. An existing clone of either repo is never pulled, reset or checked out; dirty or off-ref is a warning. |
 | 4 | brew | Stow, gpg, op, tmux, sesh etc. must exist before later phases | Skips if `brew bundle check --file=Brewfile` passes; otherwise runs `brew bundle install --file=Brewfile`. If one cask fails, the rest still install and the phase fails at the end. |
 | 5 | stow | Shell, ssh and tool configs must be linked before plugins install | Creates real directories first (see 4.2). Runs `stow -n -v` (a dry run) per package and moves any conflicting files to `~/.dotfiles-backup/<ts>/`, listing them. Then runs `stow -R`, which is safe to repeat. All calls use `-d "$DOTFILES_DIR" -t ~`. |
 | 6 | shell | Needs zsh config linked (5) and git | Clones `~/.oh-my-zsh` and `~/.tmux/plugins/tpm` if missing. Runs TPM's `bin/install_plugins`. Runs `n install lts` if `n ls` is empty. |
