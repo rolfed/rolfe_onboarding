@@ -608,8 +608,9 @@ sets that variable. What is covered:
   end to end against `file://` clones, including the clone-then-re-exec
   path that the VM test never takes (it rsyncs a clone in). Phases
   that need sudo or the network are left to the VM test.
-- `tests/check.sh`: the key-material scan fails on a fixture repo with
-  a tracked key file and with a tracked key block.
+- `tests/check.sh`: the key-material scan passes a clean fixture repo,
+  fails one with a tracked key file or a tracked key block, and ignores
+  an untracked key file, because only tracked files are scanned.
 - `tests/test-vm.sh`: its preconditions, against a stub `tart`. Nothing
   boots.
 
@@ -802,12 +803,13 @@ AGENTS.md; the summaries below are descriptions, not final subjects.
 - O6 Add the idempotency assertion script
 - O7 Add the repo phase (self-clone, re-exec, dotfiles at
   `DOTFILES_REF`) and the brew phase
-- O8 Add the Tart VM test and `make test-vm`
+- O8 Add the Tart VM test and `make test-vm`, with unit tests for its
+  preconditions
 - O9 Add bats, `make test` and the unit tests for the idempotency
   assertion
 - O10 Make `bootstrap.sh` sourceable behind an opt-in and unit test its
   functions and the repo phase, in both the clone and curl forms
-- O11 Unit test the key-material scan and the VM test preconditions
+- O11 Unit test the key-material scan in `tests/check.sh`
 - O12 Make the VM test's results directory overridable and clean up on
   INT and TERM, for CI
 - O13 Add the hosted GitHub Actions workflow that runs `make check` and
