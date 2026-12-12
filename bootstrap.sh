@@ -328,7 +328,8 @@ if [[ "${BOOTSTRAP_REEXEC:-0}" == 1 ]]; then
   main
 else
   mkdir -p "$LOG_DIR"
-  LOG=$LOG_DIR/$(date '+%Y%m%dT%H%M%S').log
+  # The pid keeps two runs started in the same second in separate logs.
+  LOG=$LOG_DIR/$(date '+%Y%m%dT%H%M%S')-$$.log
   export LOG
   main 2>&1 | tee -a "$LOG"
 fi

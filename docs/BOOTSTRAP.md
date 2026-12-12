@@ -152,7 +152,7 @@ item it then prints `ok: <what was already true>`,
 `do: <what it is changing>`, or `skip: <what and why>` (skipped by
 flag or by non-interactive mode). It ends with `done` or
 `FAILED: <reason>; rerun: <the exact command to rerun from this phase>`. All output is
-also tee'd to `~/Library/Logs/rolfed-bootstrap/<ts>.log`.
+also tee'd to `~/Library/Logs/rolfed-bootstrap/<ts>-<pid>.log`.
 
 | # | Phase | Why it runs here | How it checks before acting |
 |---|-------|------------------|-----------------------------|
