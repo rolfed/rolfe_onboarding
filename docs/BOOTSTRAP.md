@@ -595,7 +595,10 @@ bats runs under the first `bash` on PATH while the scripts target
 `/bin/bash` 3.2, and that is the interpreter whose quirks the tests
 exist to catch. Tests that run `bootstrap.sh` start it with `env -i`
 and a scratch `HOME`, so a test can never touch the real home directory
-or the real dotfiles clone. What is covered:
+or the real dotfiles clone. To call one function, a test sources
+`bootstrap.sh` in a fresh `/bin/bash` with `BOOTSTRAP_SOURCE_ONLY=1`,
+which makes the script return before it parses arguments; nothing else
+sets that variable. What is covered:
 
 - `tests/assert-idempotent.sh`: every line prefix it judges, the
   two-runs and incomplete-log cases, CRLF and carriage-return progress

@@ -319,6 +319,14 @@ main() {
   printf 'bootstrap finished, log %s\n' "$LOG"
 }
 
+# The unit tests source this file to call its functions and set this
+# first; nothing else does. It is an environment opt-in rather than a
+# BASH_SOURCE check because the curl one-liner runs with BASH_SOURCE
+# unset, which set -u would turn into a failure before main.
+if [[ "${BOOTSTRAP_SOURCE_ONLY:-0}" == 1 ]]; then
+  return 0
+fi
+
 # Arguments are parsed before the log exists so --help and bad flags leave
 # nothing behind. One log per run: a re-exec from phase 3 inherits LOG and
 # the tee, so it must not wrap itself a second time.
