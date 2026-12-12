@@ -85,8 +85,10 @@ second run of the bootstrap prints `ok:` lines and no `do:` lines.
 ## Code style
 
 - Bash for scripts, Make for entry points, Markdown for docs, bats for
-  unit tests (it is bash). No other languages without a documented
-  reason.
+  unit tests (it is bash), and YAML only under `.github/workflows`,
+  because GitHub Actions requires it; a workflow step calls one make
+  target and holds no logic of its own. No other languages without a
+  documented reason.
 - Functions are named for the phase they implement. One phase, one
   function, one place.
 - Comments explain why, never what. No decorative dividers.

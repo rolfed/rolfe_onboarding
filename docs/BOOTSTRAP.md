@@ -77,6 +77,8 @@ Two repos. The ownership rule: **if stow links it, it lives in
     test-vm.sh            # section 7
     unit/                 # make test; bats files, one per script under test
   docs/BOOTSTRAP.md       # this file
+  .github/workflows/
+    check.yml             # make check and make test on a hosted Mac; section 7.3
   AGENTS.md CLAUDE.md GLOSSARY.md README.md   # maintained separately
 
 ~/rolfed_dotfiles/                   # existing repo; cloned, not restructured
@@ -713,12 +715,32 @@ leave `PASS_REMOTE` unset.
 > Private vault, which helps, but don't rely on that alone: don't put
 > real keys in the test vault, and don't reuse the token elsewhere.
 
-**CI option: GitHub Actions `macos-15` runners.** Useful for
-`make check` on every push once the repo has a remote, and as a smoke
-test that the bootstrap runs. They are not a clean-machine test: the
-images ship Homebrew and many of the tools in the Brewfile, so most
-phases print `ok:` without doing the work. They also can't run Tart
-(no nested virtualization), so `make test-vm` stays a local target.
+### 7.3 Continuous integration
+
+Workflows live under `.github/workflows/`, one file per job, because
+the jobs have different triggers, trust models and runners, and a diff
+to the one that reaches a real Mac should stand out in review. YAML is
+the one file format here beyond bash, make and markdown: GitHub
+Actions requires it, and the workflows hold no logic of their own.
+Every step is one make target, so a failure reproduces locally with
+the same command.
+
+- **`check.yml`**, on every push and pull request. A GitHub-hosted
+  `macos-15` runner checks out this repo and the dotfiles beside it,
+  installs the lint tools with `brew install`, and runs `make check`
+  and `make test`. Both repos are public, so no token is needed. It is
+  not a clean-machine test and does not run the bootstrap: hosted
+  images ship Homebrew and most of the Brewfile, so every phase would
+  print `ok:` without doing the work. Third-party actions are pinned
+  by commit, and the job's token is read-only.
+- **The VM test** cannot run on GitHub-hosted runners. Apple's
+  Virtualization framework does not nest, GitHub documents that
+  limitation for its macOS runners, and the tracking issue
+  (actions/runner-images 13505) was closed in January 2026 as not
+  planned, with the maintainers saying the feature is unavailable to
+  them. `make test-vm` in CI
+  therefore needs a self-hosted Mac runner, which lands as O14 together
+  with the runner's setup notes.
 
 ## 8. Failure modes and recovery
 
@@ -810,10 +832,10 @@ AGENTS.md; the summaries below are descriptions, not final subjects.
 - O10 Make `bootstrap.sh` sourceable behind an opt-in and unit test its
   functions and the repo phase, in both the clone and curl forms
 - O11 Unit test the key-material scan in `tests/check.sh`
-- O12 Make the VM test's results directory overridable and clean up on
-  INT and TERM, for CI
-- O13 Add the hosted GitHub Actions workflow that runs `make check` and
+- O12 Add the hosted GitHub Actions workflow that runs `make check` and
   `make test`
+- O13 Make the VM test's results directory overridable and clean up on
+  INT and TERM, for CI
 - O14 Add the VM test workflow for a self-hosted Mac runner and document
   the runner (only after O8 has passed by hand on that Mac)
 - O15 Add the stow phase with real-dir creation and backups

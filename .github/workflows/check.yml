@@ -1,0 +1,36 @@
+# Lint and unit tests on a GitHub-hosted Mac. Nothing here boots a VM:
+# hosted macOS runners have no nested virtualization, so make test-vm
+# runs on a self-hosted Mac instead (docs/BOOTSTRAP.md section 7.3).
+# Each step is one make target; the logic stays in the repo's scripts.
+name: check
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: macos-15
+    timeout-minutes: 20
+    env:
+      DOTFILES_DIR: ${{ github.workspace }}/rolfed_dotfiles
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Check out the dotfiles
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: rolfed/rolfed_dotfiles
+          path: rolfed_dotfiles
+
+      # The tools check_tools in tests/check.sh asks for, plus bats for
+      # make test. The runner image already has some of them.
+      - name: Install the lint tools
+        run: brew install shellcheck lua stow tmux bats-core
+
+      - run: make check
+
+      - run: make test

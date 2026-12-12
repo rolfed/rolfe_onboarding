@@ -67,6 +67,9 @@ make test      # unit tests (bats), nothing outside the repo is touched
 make test-vm   # full clean-machine test in a Tart VM, about 60 GB disk
 ```
 
+GitHub Actions runs `make check` and `make test` on every push. The
+VM test needs a Mac of its own; see `docs/BOOTSTRAP.md` section 7.3.
+
 Read `AGENTS.md` for the rules, `GLOSSARY.md` for the terms, and
 `docs/BOOTSTRAP.md` for the design. Dotfiles themselves live in
 `~/rolfed_dotfiles` and have their own repository and workflow.

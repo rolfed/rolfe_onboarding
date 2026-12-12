@@ -50,6 +50,10 @@ symlink when it owns every file inside it. Dangerous for `~/.ssh` and
 **Ghostty auto-attach** The Ghostty config line that starts tmux on
 launch so *continuum* can restore sessions after a reboot.
 
+**GitHub Actions** GitHub's CI service. `check.yml` runs `make check`
+and `make test` on a hosted Mac on every push; the VM test needs a
+self-hosted Mac because hosted runners cannot nest virtual machines.
+
 **Glove80** The MoErgo split keyboard, running ZMK firmware over
 Bluetooth. Its keymap lives in the firmware. The bootstrap only sets the
 macOS keyboard type and modifier mapping for it.
