@@ -51,8 +51,9 @@ symlink when it owns every file inside it. Dangerous for `~/.ssh` and
 launch so *continuum* can restore sessions after a reboot.
 
 **GitHub Actions** GitHub's CI service. `check.yml` runs `make check`
-and `make test` on a hosted Mac on every push; the VM test needs a
-self-hosted Mac because hosted runners cannot nest virtual machines.
+and `make test` on a hosted Mac on every push; `vm.yml` runs
+`make test-vm` on a *self-hosted runner*, because hosted runners cannot
+nest virtual machines.
 
 **Glove80** The MoErgo split keyboard, running ZMK firmware over
 Bluetooth. Its keymap lives in the firmware. The bootstrap only sets the
@@ -117,6 +118,11 @@ the user is an admin and not root, and asks for sudo once.
 
 **Resurrect** The tmux plugin that saves and restores windows, panes, and
 pane contents. *Continuum* automates it.
+
+**Self-hosted runner** A Mac the owner runs the GitHub Actions runner
+agent on, in a dedicated user account, so `vm.yml` can boot Tart VMs.
+Its setup and the fork pull request threat are in `docs/BOOTSTRAP.md`
+section 7.3.
 
 **Service account** A 1Password credential for scripts, used through
 `OP_SERVICE_ACCOUNT_TOKEN`. Permitted only for `make test-vm` against a

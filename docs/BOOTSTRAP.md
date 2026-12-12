@@ -79,6 +79,7 @@ Two repos. The ownership rule: **if stow links it, it lives in
   docs/BOOTSTRAP.md       # this file
   .github/workflows/
     check.yml             # make check and make test on a hosted Mac; section 7.3
+    vm.yml                # make test-vm on a self-hosted Mac; section 7.3
   AGENTS.md CLAUDE.md GLOSSARY.md README.md   # maintained separately
 
 ~/rolfed_dotfiles/                   # existing repo; cloned, not restructured
@@ -775,14 +776,77 @@ the same command.
   images ship Homebrew and most of the Brewfile, so every phase would
   print `ok:` without doing the work. Third-party actions are pinned
   by commit, and the job's token is read-only.
-- **The VM test** cannot run on GitHub-hosted runners. Apple's
+- **`vm.yml`**, dispatched by hand (`workflow_dispatch`) until a runner
+  is registered; the push trigger is O25. It runs `make test-vm` on a
+  self-hosted runner labelled `self-hosted`, `macOS` and `tart`, with
+  `RESULTS_DIR` under the runner's per-job temp directory, and uploads
+  that directory as the artifact `vm-results-<attempt>` for 14 days
+  whatever the outcome. The job token is read-only and is not written
+  into the checkout, because the working tree, `.git` included, is
+  rsynced into the VM. `KEEP_VM` is set to 0 in the step, so a runner's
+  environment file cannot keep VMs. One run at a time, and a started
+  run is never cancelled. A cancel or timeout sends SIGINT and then
+  SIGTERM to the step's shell alone, not to the tree below it: the
+  shell is waiting on `make` and dies without passing anything on, the
+  script and its `tart run` are orphaned with the EXIT trap never
+  run, and the runner's end-of-job sweep then SIGKILLs every process
+  it started. The VM is left on disk, stopped, and the next run fails
+  with "a VM named rolfe-test already exists". The fix is on the
+  runner: `tart delete rolfe-test`. The partial results are still
+  uploaded, because the upload step runs on cancel too. The
+  150-minute timeout is a backstop against a hang, not a budget; it
+  gets revisited when the phases are real and the run is measured.
+  The VM test cannot run on GitHub-hosted runners: Apple's
   Virtualization framework does not nest, GitHub documents that
   limitation for its macOS runners, and the tracking issue
   (actions/runner-images 13505) was closed in January 2026 as not
   planned, with the maintainers saying the feature is unavailable to
-  them. `make test-vm` in CI
-  therefore needs a self-hosted Mac runner, which lands as O14 together
-  with the runner's setup notes.
+  them.
+
+**The runner.** Registering it is the owner's step, following GitHub's
+self-hosted runner documentation; the registration token is used once
+and stored nowhere. Everything below is a prerequisite or a choice
+that is the owner's, listed so the registration is done with eyes
+open.
+
+- **Threat model first.** A pull request from a fork can add its own
+  workflow file with `runs-on: [self-hosted, macOS, tart]`, and
+  `pull_request` runs use the pull request's workflow files, so
+  `vm.yml` not listening to `pull_request` protects nothing by itself.
+  The repository setting "Require approval for all external
+  contributors" gates every workflow run a fork pull request would
+  start, including ones the pull request adds itself, so it is the
+  main control, not a nicety, and the rule is: never approve a fork
+  pull request run that touches `.github/`. Never use
+  `pull_request_target` here.
+- **A dedicated, non-admin macOS user account** for the runner, with
+  nothing of the owner's in it: no keychain items, no `~/.ssh`, no
+  1Password. Tart does not need admin.
+- **An unlocked login keychain.** On macOS 15 and later Tart needs the
+  account's `login.keychain` unlocked, which a logged-in GUI session
+  gives for free: the runner is then a LaunchAgent in that account.
+  Automatic login is unavailable with FileVault on, so on an encrypted
+  Mac the account stays logged in behind fast user switching and the
+  runner is down after a reboot until someone logs in again. Tart's
+  FAQ describes unlocking the keychain from a terminal instead, for a
+  headless setup, with the warning that it may stop working.
+- **Tart and the image in that account.** `~/.tart` is per user, so
+  this is a second 33 GB copy of the image unless both accounts share
+  `TART_HOME`, which loosens the separation above. About 60 GB free.
+  macOS allows two VMs per host across all users, so a `make test-vm`
+  by hand or a kept VM in the owner's account plus a CI run uses both.
+- **PATH.** `./config.sh` records the configuring shell's PATH in the
+  runner's `.path` file, so configure from a login shell in which
+  `brew shellenv` has run; otherwise the test stops at `FAILED: tart
+  not found`, which is at least clear.
+- **Artifacts** on a public repository can be downloaded by any
+  signed-in GitHub user. They hold the VM console log, both transcripts
+  and the guest's bootstrap logs; nothing secret, since the secrets
+  phase is skipped.
+- **Unpinned inputs.** The dotfiles come from GitHub `main` (at
+  `DOTFILES_REF`) and the image from the `:latest` tag, so either can
+  turn this workflow red without an onboarding commit. The log names
+  the dotfiles ref, not its commit.
 
 ## 8. Failure modes and recovery
 
@@ -878,8 +942,8 @@ AGENTS.md; the summaries below are descriptions, not final subjects.
   `make test`
 - O13 Make the VM test's results directory overridable, for CI, and
   test that its cleanup runs on TERM
-- O14 Add the VM test workflow for a self-hosted Mac runner and document
-  the runner (only after O8 has passed by hand on that Mac)
+- O14 Add the VM test workflow for a self-hosted Mac runner, dispatch
+  only, and document the runner (only after O8 has passed by hand)
 - O15 Add the stow phase with real-dir creation and backups
 - O16 Add the shell phase for oh-my-zsh, tpm and node
 - O17 Add the gnupg templates, `secrets.env` and the secrets phase
@@ -891,6 +955,9 @@ AGENTS.md; the summaries below are descriptions, not final subjects.
 - O22 Add the finish phase and the manual checklist
 - O23 Fixes from the new-user-account run (7.1), one commit per fix
 - O24 Fixes from the vanilla-image VM run (7.2), one commit per fix
+- O25 Trigger `vm.yml` on pushes to `main`, with `paths-ignore` for docs
+  and `check.yml`, once the runner is registered and a dispatched run
+  has passed on it
 
 **Verification per commit.** D1-D12 predate `make check`, so each is
 verified by its `Manual test:` line, and every zsh commit also by

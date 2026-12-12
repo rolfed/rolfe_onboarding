@@ -1,0 +1,42 @@
+# The clean-machine test on a self-hosted Mac: make test-vm boots a Tart
+# VM, runs the bootstrap twice and asserts that run 2 changed nothing.
+# Hosted runners cannot nest virtualization, so this needs a Mac the
+# owner runs; docs/BOOTSTRAP.md section 7.3 covers that runner's setup.
+# Dispatched by hand until the runner exists. Never on pull_request: a
+# pull request must not get to run its code on that Mac from here.
+name: vm
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One VM at a time on the runner, and a started run is never cancelled:
+# a cancel signals only the step's shell, so the script's cleanup never
+# runs and the runner's end-of-job sweep leaves the VM behind, stopped.
+concurrency:
+  group: vm-test
+  cancel-in-progress: false
+
+jobs:
+  test-vm:
+    runs-on: [self-hosted, macOS, tart]
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The working tree, .git included, is rsynced into the VM.
+          persist-credentials: false
+
+      - run: make test-vm
+        env:
+          RESULTS_DIR: ${{ runner.temp }}/vm-results
+          KEEP_VM: "0"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: vm-results-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/vm-results
+          retention-days: 14
