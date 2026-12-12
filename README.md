@@ -63,6 +63,7 @@ to resume. Logs are in `~/Library/Logs/rolfed-bootstrap/`.
 
 ```
 make check     # shellcheck, syntax checks, stow dry run, key scan
+make test      # unit tests (bats), nothing outside the repo is touched
 make test-vm   # full clean-machine test in a Tart VM, about 60 GB disk
 ```
 

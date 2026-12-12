@@ -7,6 +7,10 @@ short and alphabetical. Add a term when it appears in two or more files.
 key, its passphrase, and the SSH key. It holds nothing else for this
 project. See *pass*.
 
+**bats** The Bash Automated Testing System (Homebrew formula
+`bats-core`). `make test` runs the `.bats` files under `tests/unit`.
+Written in bash, so it adds no language to the repo.
+
 **Bootstrap** The whole run of `bootstrap.sh` from a bare Mac to a
 working machine. Also the script itself.
 

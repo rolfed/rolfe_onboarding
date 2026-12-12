@@ -75,6 +75,7 @@ Two repos. The ownership rule: **if stow links it, it lives in
     check.sh              # make check; section 7
     assert-idempotent.sh  # section 7
     test-vm.sh            # section 7
+    unit/                 # make test; bats files, one per script under test
   docs/BOOTSTRAP.md       # this file
   AGENTS.md CLAUDE.md GLOSSARY.md README.md   # maintained separately
 
@@ -570,8 +571,8 @@ has run on a machine other than this one.
 before every commit in either repo; dotfiles paths are under
 `$DOTFILES_DIR`):
 
-- `shellcheck bootstrap.sh macos.sh tests/*.sh` and the dotfiles'
-  `scripts/.local/bin/*.sh`
+- `shellcheck bootstrap.sh macos.sh tests/*.sh tests/unit/*.bats
+  tests/unit/*.bash` and the dotfiles' `scripts/.local/bin/*.sh`
 - `zsh -n` on the dotfiles' `zsh/.zshrc`, `zsh/.zshenv`,
   `zsh/.my_zsh_setup.sh` and `zsh/zsh_config/*.sh` (shellcheck doesn't
   understand zsh)
@@ -584,6 +585,30 @@ before every commit in either repo; dotfiles paths are under
   `id_ed25519|id_rsa|\.asc$|\.rev$|secring`, and none contains
   `BEGIN .*PRIVATE KEY`
 - Every `PACKAGES` entry is a directory in the dotfiles checkout
+
+**`make test`** (unit tests, takes seconds, changes nothing outside the
+repo): `bats tests/unit`. bats-core is a Homebrew formula written in
+bash, so it adds no language to the repo; it is in the Brewfile next to
+shellcheck. One `.bats` file per script under test. Every test runs the
+script as its own process, never sourced into the bats shell, because
+bats runs under the first `bash` on PATH while the scripts target
+`/bin/bash` 3.2, and that is the interpreter whose quirks the tests
+exist to catch. Tests that run `bootstrap.sh` start it with `env -i`
+and a scratch `HOME`, so a test can never touch the real home directory
+or the real dotfiles clone. What is covered:
+
+- `tests/assert-idempotent.sh`: every line prefix it judges, the
+  two-runs and incomplete-log cases, CRLF and carriage-return progress
+  lines, a non-UTF-8 byte, and its usage errors.
+- `bootstrap.sh`: argument parsing, the rerun hint in both the clone
+  and curl forms, clone detection through a symlink, and the repo phase
+  end to end against `file://` clones, including the clone-then-re-exec
+  path that the VM test never takes (it rsyncs a clone in). Phases
+  that need sudo or the network are left to the VM test.
+- `tests/check.sh`: the key-material scan fails on a fixture repo with
+  a tracked key file and with a tracked key block.
+- `tests/test-vm.sh`: its preconditions, against a stub `tart`. Nothing
+  boots.
 
 **`make doctor`** (checks the machine; run by phase 11):
 
@@ -735,8 +760,9 @@ None. The three questions this section held were settled on 2026-12-11:
 
 Two commit lists, one per repo. **Cross-repo ordering:** dotfiles
 pre-work (D1-D12) lands first, then onboarding scaffolding (O1-O8),
-then the onboarding phases (O9-O18). D13 and D14 are the exceptions:
-they land after O18, because they point at targets and behavior that
+then unit tests and continuous integration (O9-O14), then the
+onboarding phases (O15-O24). D13 and D14 are the exceptions: they land
+after O24, because they point at targets and behavior that
 must already exist and be tested.
 
 `rolfed_dotfiles` commits follow its GITFLOW.md (`type(scope):
@@ -759,8 +785,8 @@ AGENTS.md; the summaries below are descriptions, not final subjects.
 - D10 `fix(zsh): remove stale nvm, sdkman, pyenv and old-user paths`
 - D11 `fix(zsh): initialize zoxide once at end of zshrc and guard sesh`
 - D12 `feat(ssh): add ssh stow package and key gitignore safeguards`
-- D13 `feat(ghostty): attach to tmux main session on launch` (after O18)
-- D14 `docs: point README and CLAUDE.md at rolfe_onboarding` (after O18)
+- D13 `feat(ghostty): attach to tmux main session on launch` (after O24)
+- D14 `docs: point README and CLAUDE.md at rolfe_onboarding` (after O24)
 
 **`rolfe_onboarding`:**
 
@@ -774,24 +800,35 @@ AGENTS.md; the summaries below are descriptions, not final subjects.
 - O7 Add the repo phase (self-clone, re-exec, dotfiles at
   `DOTFILES_REF`) and the brew phase
 - O8 Add the Tart VM test and `make test-vm`
-- O9 Add the stow phase with real-dir creation and backups
-- O10 Add the shell phase for oh-my-zsh, tpm and node
-- O11 Add the gnupg templates, `secrets.env` and the secrets phase
-- O12 Add the repos and editor phases
-- O13 Add `macos.sh` with keyboard and Finder defaults and the opt-in
+- O9 Add bats, `make test` and the unit tests for the idempotency
+  assertion
+- O10 Make `bootstrap.sh` sourceable behind an opt-in and unit test its
+  functions and the repo phase, in both the clone and curl forms
+- O11 Unit test the key-material scan and the VM test preconditions
+- O12 Make the VM test's results directory overridable and clean up on
+  INT and TERM, for CI
+- O13 Add the hosted GitHub Actions workflow that runs `make check` and
+  `make test`
+- O14 Add the VM test workflow for a self-hosted Mac runner and document
+  the runner (only after O8 has passed by hand on that Mac)
+- O15 Add the stow phase with real-dir creation and backups
+- O16 Add the shell phase for oh-my-zsh, tpm and node
+- O17 Add the gnupg templates, `secrets.env` and the secrets phase
+- O18 Add the repos and editor phases
+- O19 Add `macos.sh` with keyboard and Finder defaults and the opt-in
   key-repeat block
-- O14 Add Glove80 pairing and the Hammerspoon login item
-- O15 Add the doctor, brew-drift, unstow and mas targets
-- O16 Add the finish phase and the manual checklist
-- O17 Fixes from the new-user-account run (7.1), one commit per fix
-- O18 Fixes from the vanilla-image VM run (7.2), one commit per fix
+- O20 Add Glove80 pairing and the Hammerspoon login item
+- O21 Add the doctor, brew-drift, unstow and mas targets
+- O22 Add the finish phase and the manual checklist
+- O23 Fixes from the new-user-account run (7.1), one commit per fix
+- O24 Fixes from the vanilla-image VM run (7.2), one commit per fix
 
 **Verification per commit.** D1-D12 predate `make check`, so each is
 verified by its `Manual test:` line, and every zsh commit also by
 `zsh -i -c exit 2>&1` printing nothing unexpected. Once O3 lands, run
 `make check` over both repos and fix anything it finds in a dotfiles
-commit before O9. From O3 on, `make check` must pass before every
-commit in either repo.
+commit before O15. From O3 on, `make check` must pass before every
+commit in either repo, and from O9 on so must `make test`.
 
 To test each phase commit, run that phase alone
 (`./bootstrap.sh --only <phase>`) twice on this machine and pass the
@@ -800,4 +837,4 @@ second log to `tests/assert-idempotent.sh`. From O8 on, also run
 commit. If the hour-long first run gets in the way, keep a post-brew
 VM (`KEEP_VM=1`, then `tart clone rolfe-test rolfe-brewed`) and start
 later runs from it with `TART_IMAGE=rolfe-brewed`; still do a full
-vanilla run before O18.
+vanilla run before O24.

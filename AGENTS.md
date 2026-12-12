@@ -36,6 +36,7 @@ From a clone:
 ./bootstrap.sh --from secrets        # resume after a failure
 ./bootstrap.sh --skip secrets,repos  # non-interactive runs
 make check                           # lint the repo, no machine changes
+make test                            # unit tests, no machine changes
 make doctor                          # report machine state, no changes
 make test-vm                         # clean-machine test in a Tart VM
 ```
@@ -49,12 +50,15 @@ Run these before committing. They touch nothing outside the repo.
 
 ```
 make check
+make test
 ```
 
 `make check` runs shellcheck on every script, `zsh -n` on shell
 snippets, `bash -n` on bootstrap.sh, a stow dry run against the
-dotfiles, and a scan for private key material. A commit that fails
-`make check` is not ready.
+dotfiles, and a scan for private key material. `make test` runs the
+bats unit tests under `tests/unit`; each test runs the script under
+test as its own process with a scratch `HOME`, never against the real
+one. A commit that fails either is not ready.
 
 `make test-vm` is the real test. It needs Tart and about 60 GB of disk.
 Run it before merging any change to a phase. It passes only when a
@@ -80,8 +84,9 @@ second run of the bootstrap prints `ok:` lines and no `do:` lines.
 
 ## Code style
 
-- Bash for scripts, Make for entry points, Markdown for docs. No other
-  languages without a documented reason.
+- Bash for scripts, Make for entry points, Markdown for docs, bats for
+  unit tests (it is bash). No other languages without a documented
+  reason.
 - Functions are named for the phase they implement. One phase, one
   function, one place.
 - Comments explain why, never what. No decorative dividers.
@@ -98,7 +103,7 @@ second run of the bootstrap prints `ok:` lines and no `do:` lines.
   explaining. Say why.
 - One logical change per commit. Refactors and features are separate
   commits.
-- Each commit should leave `make check` passing.
+- Each commit should leave `make check` and `make test` passing.
 - Commits to `~/rolfed_dotfiles` follow that repo's own GITFLOW.md,
   which uses conventional-commit prefixes. Do not mix the two styles.
 

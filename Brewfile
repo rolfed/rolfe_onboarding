@@ -8,6 +8,8 @@ tap "stripe/stripe-cli", trusted: true
 tap "twilio/brew", trusted: true
 # Clone of cat(1) with syntax highlighting and Git integration
 brew "bat"
+# Bash test framework; runs make test
+brew "bats-core"
 # Get/set bluetooth power and discoverable state
 brew "blueutil"
 # Powerful, enterprise-ready, open source web server with automatic HTTPS

@@ -36,7 +36,8 @@ check_dotfiles_present() {
 check_shellcheck() {
   local files=()
   local f
-  for f in bootstrap.sh macos.sh tests/*.sh "$DOTFILES_DIR"/scripts/.local/bin/*.sh; do
+  for f in bootstrap.sh macos.sh tests/*.sh tests/unit/*.bats tests/unit/*.bash \
+           "$DOTFILES_DIR"/scripts/.local/bin/*.sh; do
     [[ -f "$f" ]] && files+=("$f")
   done
   if shellcheck "${files[@]}"; then
