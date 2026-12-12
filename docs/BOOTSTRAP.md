@@ -663,13 +663,20 @@ directory and a clean `/opt/homebrew`, and is thrown away afterwards.
   working tree in, runs the bootstrap twice over ssh, and asserts on
   the second log. Both runs must exit 0 and the VM must hold exactly
   two logs, so a run 1 that dies part way cannot pass. Deletes only
-  the VM it created, by name, unless `KEEP_VM=1`. Results land in
-  `~/Library/Logs/rolfed-bootstrap-vm/<ts>/` on the host, a sibling of
-  the bootstrap's own log dir so nothing mistakes one for the other:
+  the VM it created, by name, unless `KEEP_VM=1`; that happens from
+  the EXIT trap, so an INT or TERM delivered to the script itself
+  cleans up too and it still exits non-zero (`tart run` is a background
+  job, and the trap's `tart stop` ends it whether or not the Ctrl-C
+  reached it); a signal that only reaches a parent, as a CI cancel
+  does, is another matter (7.3). Results land
+  in `<RESULTS_DIR>/<ts>/` on the host, by default
+  `~/Library/Logs/rolfed-bootstrap-vm/`, a sibling of the bootstrap's
+  own log dir so nothing mistakes one for the other:
   `tart-run.log` (the VM console), `run1.out` and `run2.out` (each
   run's transcript) and `bootstrap/` (the guest's own logs). Run 2's
   log is found by the path its transcript names, not by sorting. Knobs:
-  `TART_IMAGE`, `VM_NAME`, `KEEP_VM`, `BOOT_TIMEOUT`, `TEST_DOTFILES`,
+  `TART_IMAGE`, `VM_NAME`, `KEEP_VM`, `BOOT_TIMEOUT`, `RESULTS_DIR`
+  (CI points it at a per-job directory for upload), `TEST_DOTFILES`,
   `SKIP_PHASES` (default `secrets,repos`), `BOOTSTRAP_ARGS` (extra flags
   for both runs, e.g. `--only stow`) and `DOTFILES_REF`, which is
   forwarded to the guest.
@@ -869,8 +876,8 @@ AGENTS.md; the summaries below are descriptions, not final subjects.
 - O11 Unit test the key-material scan in `tests/check.sh`
 - O12 Add the hosted GitHub Actions workflow that runs `make check` and
   `make test`
-- O13 Make the VM test's results directory overridable and clean up on
-  INT and TERM, for CI
+- O13 Make the VM test's results directory overridable, for CI, and
+  test that its cleanup runs on TERM
 - O14 Add the VM test workflow for a self-hosted Mac runner and document
   the runner (only after O8 has passed by hand on that Mac)
 - O15 Add the stow phase with real-dir creation and backups

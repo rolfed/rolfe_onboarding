@@ -13,13 +13,14 @@ TEST_DOTFILES=${TEST_DOTFILES:-github}   # or "local": rsync ~/rolfed_dotfiles i
 SKIP_PHASES=${SKIP_PHASES:-secrets,repos}
 BOOTSTRAP_ARGS=${BOOTSTRAP_ARGS:-}       # extra flags for both runs, e.g. "--only stow"
 BOOT_TIMEOUT=${BOOT_TIMEOUT:-600}
+RESULTS_DIR=${RESULTS_DIR:-$HOME/Library/Logs/rolfed-bootstrap-vm}   # one <ts>/ per run under it
 DOTFILES_DIR=${DOTFILES_DIR:-$HOME/rolfed_dotfiles}
 
 VM_USER="admin"
 VM_PASSWORD="admin"
 REPO=$(cd "$(dirname "$0")/.." && pwd)
 STAMP=$(date '+%Y%m%dT%H%M%S')
-RESULTS=$HOME/Library/Logs/rolfed-bootstrap-vm/$STAMP
+RESULTS=$RESULTS_DIR/$STAMP
 WORKDIR=""
 VM_CREATED=0
 RUN_PID=""
@@ -91,7 +92,8 @@ if [[ "$TEST_DOTFILES" == local ]]; then
   [[ -e "$DOTFILES_DIR/.git" ]] || fail "TEST_DOTFILES=local but $DOTFILES_DIR is not a clone"
 fi
 mkdir -p "$RESULTS"
-WORKDIR=$(mktemp -d)
+# macOS mktemp honours TMPDIR only when given a template.
+WORKDIR=$(mktemp -d "${TMPDIR:-/tmp}/rolfe-test.XXXXXX")
 trap cleanup EXIT
 ssh-keygen -q -t ed25519 -N '' -f "$WORKDIR/key"
 printf '#!/bin/sh\nprintf "%%s\\n" "%s"\n' "$VM_PASSWORD" > "$WORKDIR/askpass"
