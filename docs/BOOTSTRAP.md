@@ -612,7 +612,10 @@ sets that variable. What is covered:
   that need sudo or the network are left to the VM test.
 - `tests/check.sh`: the key-material scan passes a clean fixture repo,
   fails one with a tracked key file or a tracked key block, and ignores
-  an untracked key file, because only tracked files are scanned.
+  an untracked key file, because only tracked files are scanned. The
+  stow dry run passes a clean fixture, fails on a file that already
+  exists in the home directory and on an absolute symlink in a package,
+  and fails on any other non-zero stow exit, such as a missing package.
 - `tests/test-vm.sh`: its preconditions, against a stub `tart`. Nothing
   boots.
 

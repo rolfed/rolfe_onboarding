@@ -1,9 +1,10 @@
 #!/usr/bin/env bats
 # tests/check.sh: the key-material scan is the one check AGENTS.md says
-# must never be weakened, so it is the one check with tests. check.sh
-# keeps going after a failed check, so a fixture dotfiles repo with
-# nothing else in it is enough; the other checks fail and are ignored,
-# and so is the exit status, which is 1 on this fixture either way.
+# must never be weakened, and the stow dry run is the one that guards a
+# real home directory, so those two have tests. check.sh keeps going
+# after a failed check, so a fixture dotfiles repo with little in it is
+# enough; the other checks fail and are ignored, and so is the exit
+# status, which is 1 on this fixture either way.
 #
 # The scan covers this repo as well as DOTFILES_DIR, so a key tracked
 # here fails the clean and untracked tests too; make check then names
@@ -28,6 +29,20 @@ commit_fixture() {
 
 run_check() {
   run env HOME="$HOME_DIR" DOTFILES_DIR="$FIXTURE" "$REPO/tests/check.sh"
+}
+
+# One directory per PACKAGES entry, so the stow dry run has packages to
+# simulate rather than failing on missing ones. The tests below also
+# rely on zsh and scripts being among them.
+make_packages() {
+  local packages pkg
+  packages=$(sed -n 's/^PACKAGES="\(.*\)"$/\1/p' "$REPO/bootstrap.sh")
+  [[ -n "$packages" ]] || { echo "PACKAGES line not found in bootstrap.sh" >&2; return 1; }
+  for pkg in $packages; do
+    mkdir -p "$FIXTURE/$pkg"
+  done
+  [[ -d "$FIXTURE/zsh" && -d "$FIXTURE/scripts" ]] \
+    || { echo "these tests expect zsh and scripts in PACKAGES" >&2; return 1; }
 }
 
 @test "a clean fixture passes the key-material scan" {
@@ -60,4 +75,53 @@ run_check() {
   run_check
   [[ "$output" != *"key-like filename tracked in $FIXTURE"* ]]
   [[ "$output" == *"ok: no key material tracked in either repo"* ]]
+}
+
+@test "the stow dry run passes a clean fixture" {
+  make_packages
+  printf 'managed\n' > "$FIXTURE/zsh/.zshrc"
+  run_check
+  [[ "$output" == *"ok: stow dry run has no conflicts"* ]]
+}
+
+@test "a package file that already exists as a plain file in HOME is a stow conflict" {
+  make_packages
+  printf 'managed\n' > "$FIXTURE/zsh/.zshrc"
+  printf 'pre-existing\n' > "$HOME_DIR/.zshrc"
+  run_check
+  [[ "$output" == *"would cause conflicts"* ]]
+  [[ "$output" == *"FAILED: stow reports conflicts"* ]]
+  [[ "$output" != *"ok: stow dry run has no conflicts"* ]]
+}
+
+@test "an absolute symlink inside a package is a stow conflict" {
+  make_packages
+  # ~/.local/bin must already exist: otherwise stow folds .local into one
+  # link and never looks at the symlink inside the package.
+  mkdir -p "$FIXTURE/scripts/.local/bin" "$HOME_DIR/.local/bin"
+  ln -s /nonexistent/elsewhere "$FIXTURE/scripts/.local/bin/tool"
+  run_check
+  [[ "$output" == *"absolute symlink"* ]]
+  [[ "$output" == *"FAILED: stow reports conflicts"* ]]
+}
+
+@test "a PACKAGES entry with no directory fails the stow dry run" {
+  make_packages
+  rmdir "$FIXTURE/ssh"
+  run_check
+  [[ "$output" == *"does not contain package ssh"* ]]
+  [[ "$output" == *"FAILED: stow dry run exited 2"* ]]
+  [[ "$output" != *"ok: stow dry run has no conflicts"* ]]
+}
+
+@test "a stow that fails without mentioning a conflict still fails the dry run" {
+  make_packages
+  local stubs=$BATS_TEST_TMPDIR/bin
+  mkdir -p "$stubs"
+  printf '#!/bin/sh\necho "stow: ERROR: something else went wrong" >&2\nexit 3\n' > "$stubs/stow"
+  chmod +x "$stubs/stow"
+  run env PATH="$stubs:$PATH" HOME="$HOME_DIR" DOTFILES_DIR="$FIXTURE" "$REPO/tests/check.sh"
+  [[ "$output" == *"  stow: ERROR: something else went wrong"* ]]
+  [[ "$output" == *"FAILED: stow dry run exited 3"* ]]
+  [[ "$output" != *"ok: stow dry run has no conflicts"* ]]
 }

@@ -96,14 +96,24 @@ check_packages_exist() {
 }
 
 check_stow_dry_run() {
-  local packages
+  local packages report rc=0
   if ! packages=$(read_packages) || [[ -z "$packages" ]]; then
     skip "stow dry run (bootstrap.sh not present yet)"
     return 0
   fi
+  # stow exits non-zero on a conflict, and under pipefail that status
+  # would win over a matching grep at the end of a pipeline, so the
+  # report is captured first. A conflict is named as such; any other
+  # non-zero exit (a missing package, a broken stow) fails too, rather
+  # than passing for lack of the word.
   # shellcheck disable=SC2086
-  if stow -n -d "$DOTFILES_DIR" -t "$HOME" $packages 2>&1 | grep -v 'simulation mode' | grep -i conflict; then
+  report=$(stow -n -d "$DOTFILES_DIR" -t "$HOME" $packages 2>&1) || rc=$?
+  if grep -qi conflict <<<"$report"; then
+    printf '%s\n' "$report" | sed 's/^/  /'
     failed "stow reports conflicts"
+  elif ((rc)); then
+    printf '%s\n' "$report" | sed 's/^/  /'
+    failed "stow dry run exited $rc"
   else
     ok "stow dry run has no conflicts"
   fi
