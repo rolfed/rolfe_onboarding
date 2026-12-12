@@ -647,61 +647,93 @@ shared keyboard settings in `/Library`. Delete the account afterwards.
 
 ### 7.2 Full: `make test-vm` with Tart
 
-Tart (`brew install cirruslabs/cli/tart`) runs macOS VMs on Apple
-Silicon and is free for personal use. The VM gets a clean home
+Tart runs macOS VMs on Apple Silicon and is free for personal use. It
+moved to OpenAI's tap in 2026: `brew trust --formula openai/tools/tart
+openai/tools/softnet`, then `brew install openai/tools/tart`. Its
+softnet dependency needs macOS 26; on an older host install with
+`--ignore-dependencies` (softnet only serves isolated networking, which
+this test does not use) and expect `brew upgrade` to ask again. Images
+still come from `ghcr.io/cirruslabs/`. The VM gets a clean home
 directory and a clean `/opt/homebrew`, and is thrown away afterwards.
 
 - `tests/test-vm.sh` (`make test-vm`): clones a VM, copies this
   working tree in, runs the bootstrap twice over ssh, and asserts on
-  the second log. Deletes the VM on exit unless `KEEP_VM=1`.
+  the second log. Both runs must exit 0 and the VM must hold exactly
+  two logs, so a run 1 that dies part way cannot pass. Deletes only
+  the VM it created, by name, unless `KEEP_VM=1`. Results land in
+  `~/Library/Logs/rolfed-bootstrap-vm/<ts>/` on the host, a sibling of
+  the bootstrap's own log dir so nothing mistakes one for the other:
+  `tart-run.log` (the VM console), `run1.out` and `run2.out` (each
+  run's transcript) and `bootstrap/` (the guest's own logs). Run 2's
+  log is found by the path its transcript names, not by sorting. Knobs:
+  `TART_IMAGE`, `VM_NAME`, `KEEP_VM`, `BOOT_TIMEOUT`, `TEST_DOTFILES`,
+  `SKIP_PHASES` (default `secrets,repos`), `BOOTSTRAP_ARGS` (extra flags
+  for both runs, e.g. `--only stow`) and `DOTFILES_REF`, which is
+  forwarded to the guest.
 - `tests/assert-idempotent.sh`: reads a bootstrap log and exits
   non-zero, listing the offending lines, if it finds any `do:` or
   `FAILED` line or an item line that isn't `ok:`/`skip:`.
 
 ```
 IMAGE=${TART_IMAGE:-ghcr.io/cirruslabs/macos-sequoia-base:latest}
-tart clone "$IMAGE" rolfe-test
-tart run --no-graphics rolfe-test &          # background; trap EXIT stops and deletes
-until ip=$(tart ip rolfe-test 2>/dev/null); do sleep 5; done   # 10 min timeout
-# Cirrus images ship admin/admin. A throwaway key is pushed once with
-# ssh-copy-id (SSH_ASKPASS supplies "admin"); later calls use the key.
-until ssh admin@"$ip" true; do sleep 5; done
+tart clone "$IMAGE" rolfe-test                # fails first if rolfe-test exists
+tart run --no-graphics rolfe-test &           # trap EXIT stops and deletes it
+until ip=$(tart ip rolfe-test 2>/dev/null); do sleep 5; done   # BOOT_TIMEOUT (600 s) spans this and ssh coming up
+# Cirrus images ship admin/admin. One password login, driven by
+# SSH_ASKPASS (SSH_ASKPASS_REQUIRE=force), appends a throwaway key to
+# authorized_keys; everything after uses the key. Then `sudo -n true`
+# is probed and the test stops with a clear message if it fails.
 rsync -a ./ admin@"$ip":repos/rolfe_onboarding/   # includes .git, so phase 3 sees a clone
 ssh admin@"$ip" 'cd ~/repos/rolfe_onboarding &&
   BOOTSTRAP_NONINTERACTIVE=1 ./bootstrap.sh --skip secrets,repos'   # run 1
 ssh admin@"$ip" '... same command ...'                               # run 2
-scp admin@"$ip":'Library/Logs/rolfed-bootstrap/*' <local log dir>
-tests/assert-idempotent.sh <run-2 log>
+rsync -a admin@"$ip":Library/Logs/rolfed-bootstrap/ ~/Library/Logs/rolfed-bootstrap-vm/<ts>/bootstrap/
+tests/assert-idempotent.sh <second log>
 tart stop rolfe-test; tart delete rolfe-test
 ```
 
 - **What is under test.** The local working tree of this repo (rsync,
   not GitHub), and the dotfiles cloned from GitHub at `DOTFILES_REF`.
+  Uncommitted changes are committed inside the VM copy before run 1,
+  because phase 3 warns about a dirty clone on every run and a `warn:`
+  line fails the second-run assertion; the host tree is never touched,
+  and the log's hash then names exactly the snapshot that ran. That
+  commit exists only in the VM, so it is inspectable only with
+  `KEEP_VM=1`; its hash is printed on the terminal and recorded in each
+  bootstrap log's `ok: onboarding clone at` line.
   `TEST_DOTFILES=local` rsyncs the local dotfiles checkout instead, to
   test unpushed dotfiles changes. Testing the real curl one-liner needs
   a pushed `main`; it's a final check, not the inner loop.
 - **Skipped phases.** `secrets` because the VM must never see the real
   vault, and `repos` because private clones need the SSH key. The
   Glove80 step skips itself in non-interactive mode, and `mas` doesn't
-  run by default. Cirrus images allow passwordless sudo for `admin`,
-  which non-interactive preflight requires.
+  run by default. Non-interactive preflight needs passwordless sudo
+  for `admin`; the script probes it and stops with a message naming
+  the image if it is missing, rather than enabling it itself.
 - **Homebrew is already in the base image**, so phase 2 prints `ok:`
   there and isn't exercised. To exercise it, use the vanilla image
   (`TART_IMAGE=ghcr.io/cirruslabs/macos-sequoia-vanilla:latest`), which
   has no Homebrew. A new user account (7.1) does not exercise phase 2
   either; only the vanilla image or a truly fresh Mac does. Run vanilla
   before calling v1 done and after any change to phases 1-4.
-- **Disk.** 50-60 GB per pulled image under `~/.tart/cache` (base plus
-  vanilla is over 100 GB). Clones are APFS copy-on-write and cheap.
+- **Disk.** The base image measured 33 GB on disk under `~/.tart/cache`
+  (a 50 GB virtual disk); expect the vanilla image to be similar, so
+  both together need about 70 GB, plus whatever `brew bundle` writes
+  into a clone. Clones are APFS copy-on-write and start cheap.
   `tart prune` reclaims old images.
-- **Runtime** (estimates; replace with measured numbers after the first
-  run). Image pull: 20-60 minutes once, bandwidth-bound. Boot to ssh:
-  1-2 minutes. Run 1: 30-60 minutes, nearly all of it `brew bundle`.
-  Run 2: a few minutes.
+- **Runtime**, measured on the first run (2026-12-11, phases 4 to 11
+  still stubs): image pull about two hours on this connection, with
+  several "network connection was lost" retries that recovered on their
+  own; clone and boot to an IP 10 s; password login, key push and sudo
+  probe 5 s; rsync 1 s; run 1 2 s and run 2 6 s; the whole target
+  about 25 s.
+  Run 1 will grow to 30-60 minutes once the brew phase exists, nearly
+  all of it `brew bundle`. Replace these numbers after that lands.
 - **Limits.** No Bluetooth, no App Store sign-in, no TCC grants, and
   macOS licensing allows at most two macOS VMs per host at once.
 
-**Optional: exercising secrets in the VM.** Off by default. Uses a
+**Optional: exercising secrets in the VM.** Not implemented yet; the
+design below is what it will do when a test vault exists. Uses a
 1Password service account token (`OP_SERVICE_ACCOUNT_TOKEN`) scoped to
 a test vault (e.g. `bootstrap-test`) holding a throwaway GPG key and
 SSH key under the same item names. `test-vm.sh` sends the token over
